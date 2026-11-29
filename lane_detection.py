@@ -1,6 +1,10 @@
+from pathlib import Path
+
+import cv2
 import numpy as np
 
 import geometry as geo
+
 
 class LaneDetection:
     debug_image: np.ndarray
@@ -18,6 +22,10 @@ class LaneDetection:
         self.frame = 0
         self.threshold = threshold
         self.max_color_diff = max_color_diff
+        self.edge_x_response = np.empty((0, 0), dtype=np.int16)
+        self.edge_y_response = np.empty((0, 0), dtype=np.int16)
+        self.debug_stages: dict[str, np.ndarray] = {}
+        self.debug_capture_count = 0
 
     def _detectDomain(self, observation: np.ndarray):
         """
@@ -50,19 +58,83 @@ class LaneDetection:
             edge_mask (np.ndarray): A binary mask where edge pixels are 255 and non-edge pixels are 0.
         """
         self.road_mask = road_mask
-        kernel_x = np.array([-1, 2, -1], dtype=np.int8)
-        edges_x = np.convolve(self.road_mask.flatten(), kernel_x, mode='same').reshape(self.road_mask.shape)
-
-        road_mask_rotated = np.rot90(self.road_mask, k=1)
-        kernel_y = np.array([-1, 2, -1], dtype=np.int8).reshape(-1, 1)
-        edges_y = np.convolve(road_mask_rotated.flatten(), kernel_y.flatten(), mode='same').reshape(road_mask_rotated.shape)
-        edges_y = np.rot90(edges_y, k=-1)
+        kernel = np.array([-1, 2, -1], dtype=np.int16)
+        road_values = self.road_mask.astype(np.int16)
+        edges_x = np.apply_along_axis(
+            lambda row: np.convolve(row, kernel, mode="same"),
+            axis=1,
+            arr=road_values,
+        )
+        edges_y = np.apply_along_axis(
+            lambda column: np.convolve(column, kernel, mode="same"),
+            axis=0,
+            arr=road_values,
+        )
 
         # Remove the Edges at the borders to avoid false positives
         edges_x = edges_x[1:-1, 1:-1]
         edges_y = edges_y[1:-1, 1:-1]
 
-        return edges_x + edges_y
+        self.edge_x_response = edges_x
+        self.edge_y_response = edges_y
+        return np.where(edges_x + edges_y > 0, 255, 0).astype(np.uint8)
+
+    @staticmethod
+    def _convolution_image(response: np.ndarray) -> np.ndarray:
+        max_response = int(np.max(np.abs(response)))
+        if max_response == 0:
+            return np.full(response.shape, 127, dtype=np.uint8)
+
+        visualized = response.astype(np.float32) * (127.0 / max_response) + 127
+        return np.clip(visualized, 0, 255).astype(np.uint8)
+
+    def save_debug_images(
+        self, seed: int, path_image: np.ndarray | None = None
+    ) -> list[Path]:
+        if not self.debug_stages:
+            raise RuntimeError("Run detect() before saving debug images")
+
+        output_dir = Path(__file__).resolve().parent / "data" / "debug"
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        source_height = self.debug_stages["01_input"].shape[0]
+        content_height = self.cut_image.shape[0]
+        images = {}
+        for name, image in self.debug_stages.items():
+            if name in ("01_input", "07_lane_overlay"):
+                image = image[:content_height]
+            if image.ndim == 3:
+                image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+            images[name] = image
+
+        if path_image is not None:
+            path_height = round(
+                path_image.shape[0] * content_height / source_height
+            )
+            images["08_path_planning"] = path_image[:path_height]
+
+        capture = self.debug_capture_count
+        while any(
+            (
+                output_dir
+                / f"debug_{seed:06d}_{self.frame:03d}_{capture:03d}_{name}.png"
+            ).exists()
+            for name in images
+        ):
+            capture += 1
+
+        saved_paths = []
+        for name, image in images.items():
+            path = output_dir / (
+                f"debug_{seed:06d}_{self.frame:03d}_{capture:03d}_{name}.png"
+            )
+            if not cv2.imwrite(str(path), image):
+                raise OSError(f"Could not write debug image to {path}")
+            saved_paths.append(path)
+
+        self.debug_capture_count = capture + 1
+        print(f"Saved {len(saved_paths)} processing stages to {output_dir}")
+        return saved_paths
 
     def _follow_lane(self, start_point: tuple[int, int], edge_mask: np.ndarray) -> list[tuple[int, int]]:
         """
@@ -159,6 +231,7 @@ class LaneDetection:
             left_lane_boundaries (list): A list of points representing the left lane boundaries.
             right_lane_boundaries (list): A list of points representing the right lane boundaries.
         """
+        debug_input = observation.copy()
         self.overlay_image = observation.copy() # Used for debugging purposes, to visualize the detected lane boundaries
 
         if observation[-3, 12][0] == 0:
@@ -173,11 +246,9 @@ class LaneDetection:
         self.cut_image = observation[0:84, 0:98].copy() # Cut the image
         self.cut_image[geo.CAR_Y_PX-6:geo.CAR_Y_PX+5, geo.CAR_X_PX-3:geo.CAR_X_PX+3] = self.threshold
         self.road_mask = self._create_road_mask(self.cut_image)
-        # self.debug_image = self.road_mask.copy()
 
         # Phase 2: Lane Detection
         self.edge_mask = self._detect_edges(self.road_mask)
-        # self.debug_image = self.edge_mask.copy()
 
         # Phase 3: Zuordnung zu den Fahrspuren
         left_lane_boundaries = []
@@ -193,5 +264,14 @@ class LaneDetection:
             right_lane_boundaries = self._track_lane(right_start, is_left_lane=False)
 
         self.debug_image = self.overlay_image
+        self.debug_stages = {
+            "01_input": debug_input,
+            "02_preprocessed": self.cut_image.copy(),
+            "03_road_mask": self.road_mask.copy(),
+            "04_convolution_x": self._convolution_image(self.edge_x_response),
+            "05_convolution_y": self._convolution_image(self.edge_y_response),
+            "06_edge_mask": self.edge_mask.copy(),
+            "07_lane_overlay": self.overlay_image.copy(),
+        }
 
         return left_lane_boundaries, right_lane_boundaries

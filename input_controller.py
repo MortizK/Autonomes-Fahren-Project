@@ -13,6 +13,7 @@ class InputController:
         - D or RIGHT: Steer right
         - ESC: Quit
         - SPACE: Skip the current run
+        - F12: Save image-processing debug stages
 
     The game can be controlled by the following joystick/steering wheel buttons:
         - Button 6 or 9: Quit
@@ -22,6 +23,7 @@ class InputController:
     def __init__(self):
         self.skip = False
         self.quit = False
+        self.save_debug = False
 
         self.steer = 0.0
         self.accelerate = 0.0
@@ -63,6 +65,8 @@ class InputController:
             self.quit = True
         if event.key == pygame.K_SPACE:
             self.skip = True
+        if event.key == pygame.K_F12:
+            self.save_debug = True
 
     def button_press(self, event):
         if event.button == 6 or event.button == 9:

@@ -13,9 +13,10 @@ def run(env, input_controller: InputController):
     path_planning = PathPlanning()
     lane_detection = LaneDetection()
 
-    seed = int(np.random.randint(0, int(1e6)))
-    seed = 721102
+    # seed = int(np.random.randint(0, int(1e6)))
+    seed = 197453
     print(f"seed: {seed:06d}")
+    print("Press F12 to save the image-processing stages.")
     state_image, info = env.reset(seed=seed)
     total_reward = 0.0
 
@@ -48,6 +49,10 @@ def run(env, input_controller: InputController):
 
         # Step the environment
         input_controller.update()
+        if input_controller.save_debug:
+            lane_detection.save_debug_images(seed, path_image=cv_image)
+            input_controller.save_debug = False
+
         a = [
             input_controller.steer,
             input_controller.accelerate,
@@ -55,13 +60,6 @@ def run(env, input_controller: InputController):
         ]
         state_image, r, done, trunc, info = env.step(a)
         total_reward += r
-
-        # Save the image for debugging purposes
-        # if a[1] > 0.0 and a[2] > 0.0:
-        #     cv2.imwrite(
-        #         f"./data/debug/debug_{seed:06d}_{lane_detection.frame:03d}.png",
-        #         cv2.cvtColor(cv_image, cv2.COLOR_RGB2RGBA),
-        #     )
 
         # Reset environment if the run is skipped
         input_controller.update()
