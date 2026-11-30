@@ -42,12 +42,13 @@ working-dir/
 | - test_longitudinal_control.py # Testet die Längsregelung
 | - test_path_planning.py # Testet die Pfadplanung
 | - test_pipeline.py # Testet die gesamte Pipeline
+| - test_control.py # Testet beide Regler mit Ground-Truth- oder Vision-Pfad
 | - TODO.md # Aufgabenliste
 ```
 
 ## 3. Ausführung
 
-Die test Dateien können mit `python <test-file>.py` ausgeführt werden. Die Simulation wird sich öffnen und das Fahrzeug wird sich entsprechend der Pipeline bewegen. Um das Endergebnis zu simulieren, kann die `main.py` Datei ausgeführt werden. Sie führt die Pipeline über 5 Iterationen aus und berechnet den durchschnittlichen Score.
+Die Testdateien können mit `python <test-file>.py` ausgeführt werden. Mit `python test_control.py --source info` wird die Ground-Truth-Mittelspur aus `info["trajectory"]` verwendet; `python test_control.py --source pipeline` nutzt Spurerkennung und Pfadplanung. Beide Modi zeigen die verwendete Mittelspur im Debug-Fenster. Um das Endergebnis zu simulieren, kann die `main.py` Datei ausgeführt werden. Sie führt die Pipeline über 5 Iterationen aus und berechnet den durchschnittlichen Score.
 
 ## 4. Hinweise
 
@@ -81,17 +82,17 @@ k_psi = L / (L + v * tau)
 
 | Parameter | Standard | Bedeutung |
 | --------- | -------- | --------- |
-| `gain` | 1.0 | k, Gewicht der Querabweichung e (1/s) |
+| `gain` | 0.6 | k, Gewicht der Querabweichung e (1/s) |
 | `softening` | 1.0 | k_soft, begrenzt die Verstärkung beim Anfahren (Einheiten/s) |
-| `heading_time` | 0.1 | tau, kürzeste Zeit, in der der Kurswinkelfehler psi ausgeregelt wird (s) |
-| `damping` | 0.02 | k_d, D-Anteil auf psi (s) |
+| `heading_time` | 0.12 | tau, kürzeste Zeit, in der der Kurswinkelfehler psi ausgeregelt wird (s) |
+| `damping` | 0.03 | k_d, D-Anteil auf psi (s) |
 | `damping_filter` | 0.1 | Zeitkonstante des Tiefpasses auf den D-Anteil (s) |
 | `preview` | 12.0 | Sehnenlänge, über die psi gemessen wird (Einheiten) |
 
 Erweiterungen gegenüber dem Standard-Stanley:
 
 - **Kurswinkel über eine Sehne**: Statt der Tangente am Lotfußpunkt wird die Richtung zum Pfadpunkt 12 Einheiten weiter genommen. Das glättet das Pixelrauschen und schneidet Kurven leicht an, dadurch sind höhere Kurvengeschwindigkeiten möglich.
-- **Kurswinkel-Verstärkung sinkt mit dem Tempo**: Lenkt das Auto um psi, dreht es sich mit `v * psi / L`. Beim klassischen Stanley (k_psi = 1) wäre der Kurswinkel bei 80 Einheiten/s in 0,04 s ausgeregelt, schneller als die Verzögerung im Regelkreis (ein Frame Kamera, Lenkmotor). Das Auto schwingt dann mit den Frames hin und her. Mit `k_psi = L / (L + v * tau)` dauert das Ausregeln `tau + L / v`, also nie unter 0,1 s. Beim Anfahren bleibt k_psi nahe 1.
+- **Kurswinkel-Verstärkung sinkt mit dem Tempo**: Lenkt das Auto um psi, dreht es sich mit `v * psi / L`. Beim klassischen Stanley (k_psi = 1) wäre der Kurswinkel bei 80 Einheiten/s in 0,04 s ausgeregelt, schneller als die Verzögerung im Regelkreis (ein Frame Kamera, Lenkmotor). Das Auto schwingt dann mit den Frames hin und her. Mit `k_psi = L / (L + v * tau)` dauert das Ausregeln `tau + L / v`, also nie unter 0,12 s. Beim Anfahren bleibt k_psi nahe 1.
 - **Dämpfung (D-Anteil)**: Die Änderung des Kurswinkelfehlers entspricht der Differenz aus Gierrate des Pfads und des Autos. Der Term dämpft das Aufschwingen bei hohem Tempo. Ein Tiefpass (0,1 s) filtert das Pixelrauschen heraus, ungefiltert hat der D-Anteil das Rauschen der Spurerkennung verstärkt.
 - **Ausgabe in rad**: Die Lenkaktion ist in der Simulation der Soll-Radwinkel in rad (Anschlag ±0,4 rad). Der Regler gibt ihn deshalb direkt aus.
 - **Pfadaussetzer**: Ohne Pfad klingt der letzte Lenkwinkel pro Frame mit Faktor 0,9 ab. Kurze Aussetzer werden überbrückt, ohne dass das Auto dauerhaft eingelenkt bleibt.
@@ -117,14 +118,14 @@ Das Krümmungsfenster von ±8 Einheiten lässt kurze Kurven flacher wirken als l
 
 | Parameter | Standard | Bedeutung |
 | --------- | -------- | --------- |
-| `kp`, `ki`, `kd` | 8.0, 1.0, 0.05 | PID auf die Soll-Beschleunigung |
+| `kp`, `ki`, `kd` | 6.0, 0.5, 0.1 | PID auf die Soll-Beschleunigung |
 | `max_speed`, `min_speed` | 100, 30 | Grenzen der Zielgeschwindigkeit (Einheiten/s) |
-| `lateral_accel` | 220 | erlaubte Querbeschleunigung auf der Mittellinie (Einheiten/s²) |
-| `brake_accel` | 150 | eingeplante Verzögerung vor Kurven (Einheiten/s²) |
+| `lateral_accel` | 200 | erlaubte Querbeschleunigung auf der Mittellinie (Einheiten/s²) |
+| `brake_accel` | 100 | eingeplante Verzögerung vor Kurven (Einheiten/s²) |
 | `curvature_window` | 8 | Punkte links und rechts für die Krümmung |
 | `max_brake` | 0.7 | maximaler Bremswert |
 
-`lateral_accel` liegt an der Haftgrenze von 219 Einheiten/s². 240 war auf kurzen Kurven minimal schneller, weil das Auto sie anschneidet. In langen Haarnadeln geht das aber nicht: Dort rutschte das Auto nach außen, verlor die Strecke und drehte sich (U-Turn-Test in Abschnitt 9).
+`lateral_accel` ist auf 200 Einheiten/s² gesetzt, um in Kurven etwas mehr Reserve zur Haftgrenze von etwa 219 zu lassen. Ein niedrigeres `brake_accel` plant mehr Bremsweg ein und senkt dadurch die erlaubte Geschwindigkeit weiter vor einer Kurve. Die Benchmark-Ergebnisse in Abschnitt 9 stammen aus der vorherigen Abstimmung mit `lateral_accel = 220`, `brake_accel = 150` und den damals verwendeten Reglerverstärkungen; die neuen Defaults sind geschätzte, noch nicht benchmarkte Anpassungen.
 
 ## 9. Performance-Analyse der Regler
 

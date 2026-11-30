@@ -33,9 +33,9 @@ class PathPlanning:
         curvature_weight: float = 1.0,
         curvature_smoothness_weight: float = 0.08,
         continuity_weight: float = 0.05,
-        control_points: int = 16,
-        smoothing_iterations: int = 6,
-        racing_line_gain: float = 0.35,
+        control_points: int = 12,
+        smoothing_iterations: int = 4,
+        racing_line_gain: float = 0.2,
         temporal_blend: float = 0.2,
     ):
         if not all(

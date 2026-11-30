@@ -41,6 +41,19 @@ def test_straight_unequal_boundaries_are_dense_and_safe():
     assert np.max(np.abs(curvature)) < 0.01
 
 
+def test_wavy_centerline_is_smoothed():
+    y = np.linspace(77.0, 10.0, 120)
+    distance = 77.0 - y
+    center = np.column_stack((48.0 + 0.4 * np.sin(2.0 * np.pi * distance / 20.0), y))
+    left, right = corridor(center, width=22.0)
+
+    trajectory, _ = PathPlanning().plan(left, right)
+
+    planned_curvature = PathPlanning._curvature(np.asarray(trajectory))
+    centerline_curvature = PathPlanning._curvature(center)
+    assert np.mean(np.abs(planned_curvature)) < np.mean(np.abs(centerline_curvature))
+
+
 def test_curves_and_hairpin_do_not_cross_or_shortcut():
     t = np.linspace(0.0, np.pi * 0.8, 90)
     center = np.column_stack((48.0 + 22.0 * np.sin(t), 76.0 - 22.0 * (1.0 - np.cos(t))))

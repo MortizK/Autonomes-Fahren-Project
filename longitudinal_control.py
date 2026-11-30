@@ -18,15 +18,15 @@ class LongitudinalControl:
 
     def __init__(
         self,
-        kp: float = 8.0,
-        ki: float = 1.0,
-        kd: float = 0.05,
+        kp: float = 6.0,
+        ki: float = 0.5,
+        kd: float = 0.1,
         max_speed: float = 100.0,
         min_speed: float = 30.0,
-        lateral_accel: float = 220.0,
-        brake_accel: float = 150.0,
+        lateral_accel: float = 200.0,
+        brake_accel: float = 100.0,
         curvature_window: int = 8,
-        max_brake: float = 0.7,
+        max_brake: float = 1.0,
     ):
         self.kp = kp  # [1/s]
         self.ki = ki  # [1/s^2]

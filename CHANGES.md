@@ -2,6 +2,10 @@
 
 Dieses Dokument soll wichtige Design Entscheidungen oder Changes Dokumentieren.
 
+- Gegen leichtes Überschießen: Stanley-Querfehlerverstärkung und PID-Verstärkungen reduziert, Dämpfung erhöht und die geplante Querbeschleunigung konservativer angesetzt. Die Werte sind geschätzt und noch nicht neu benchmarked.
+- Für früheres Abbremsen vor Kurven `brake_accel` von 150 auf 100 gesenkt. Dadurch plant die Zielgeschwindigkeit mit einem längeren Bremsweg; noch nicht neu benchmarked.
+- Gegen eine wellige Racing-Line die Wegpunktdichte und Zahl der Offset-Kontrollpunkte reduziert, weniger Glättungsiterationen genutzt und den Racing-Line-Offset verkleinert. Diese Parameter-Schätzung ist noch nicht benchmarked.
+- `test_control.py` kombiniert Lateral- und Longitudinal-Control und zeigt die verwendete Mittelspur. Wählbar sind Ground Truth aus `info` und die Vision-Pipeline aus Lane Detection und Path Planning.
 - `LaneDetection` nutzt eine Maske die nach Grün + Puffer ausschaut. Dies ist der Hintergrund. Die Inverse davon ist wohl die Track.
 - Die Regler rechnen nicht in Pixeln, sondern in Einheiten der Simulation (`geometry.py`). Das Bild ist quer und längs unterschiedlich skaliert (1,56 / 1,94 px pro Einheit), Winkel und Krümmungen in Pixeln wären verzerrt. Der Zoom in der ersten Sekunde wird über die bekannte Zoomfunktion der Kamera herausgerechnet.
 - `LateralControl` gibt den Soll-Radwinkel in rad zurück. Das entspricht der Simulation (Lenkanschlag ±0,4 rad), eine Normierung auf ±1 würde die Lenkung verfälschen.
